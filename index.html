@@ -1,0 +1,1274 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>Unplug Teen</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+  body{background:#030712;color:#fff;font-family:'Segoe UI',sans-serif;min-height:100vh}
+  input{outline:none;font-family:inherit}
+  button{cursor:pointer;border:none;font-family:inherit}
+  ::-webkit-scrollbar{width:4px}
+  ::-webkit-scrollbar-track{background:transparent}
+  ::-webkit-scrollbar-thumb{background:#374151;border-radius:4px}
+
+  .btn-kakao{background:#FEE500;color:#3C1E1E;width:100%;padding:14px;border-radius:16px;font-size:15px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:10px}
+  .btn-google{background:#fff;color:#1f2937;width:100%;padding:14px;border-radius:16px;font-size:15px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:10px;box-shadow:0 1px 6px rgba(0,0,0,.4)}
+  .btn-primary{background:#06b6d4;color:#030712;width:100%;padding:13px;border-radius:12px;font-size:15px;font-weight:800}
+  .btn-secondary{background:#1f2937;color:#9ca3af;width:100%;padding:13px;border-radius:12px;font-size:14px;font-weight:600}
+  .btn-violet{background:linear-gradient(135deg,#7c3aed,#6d28d9);color:#fff;width:100%;padding:13px;border-radius:12px;font-size:15px;font-weight:800}
+  .input-field{width:100%;background:#1f2937;border:1px solid #374151;border-radius:12px;padding:13px 16px;color:#fff;font-size:14px}
+  .input-field:focus{border-color:#06b6d4}
+  .card{background:#111827;border:1px solid #1f2937;border-radius:20px;padding:20px}
+  .tag-cyan{background:#083344;color:#22d3ee;border:1px solid #164e63;padding:2px 10px;border-radius:999px;font-size:11px;font-weight:700}
+  .tag-green{background:#052e16;color:#4ade80;border:1px solid #14532d;padding:2px 10px;border-radius:999px;font-size:11px;font-weight:700}
+  .tag-amber{background:#451a03;color:#fbbf24;border:1px solid #78350f;padding:2px 10px;border-radius:999px;font-size:11px;font-weight:700}
+  .tag-violet{background:#2e1065;color:#a78bfa;border:1px solid #4c1d95;padding:2px 10px;border-radius:999px;font-size:11px;font-weight:700}
+  .tab-bar{display:flex;background:#111827;border-radius:12px;padding:4px;gap:3px;margin:0 20px}
+  .tab{flex:1;padding:8px 4px;border-radius:9px;font-size:12px;font-weight:600;background:transparent;color:#6b7280;transition:.2s}
+  .tab.active{background:#06b6d4;color:#030712}
+  .tab.active-v{background:#7c3aed;color:#fff}
+  .progress-track{background:#1f2937;border-radius:999px;overflow:hidden}
+  .modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.82);display:flex;align-items:flex-end;justify-content:center;z-index:100}
+  .modal-box{background:#0f172a;border-radius:24px 24px 0 0;width:100%;max-width:480px;padding:24px 24px 40px}
+  .sheet-handle{width:40px;height:4px;background:#334155;border-radius:2px;margin:0 auto 20px}
+  .spinner{width:56px;height:56px;border:4px solid #06b6d4;border-top-color:transparent;border-radius:50%;animation:spin 1s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  @keyframes ping{0%{transform:scale(1);opacity:.6}100%{transform:scale(1.6);opacity:0}}
+  .ping{animation:ping 1.4s ease-out infinite}
+  @keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.04)}}
+  .pulse{animation:pulse 2.5s ease-in-out infinite}
+  .toast{position:fixed;top:20px;left:50%;transform:translateX(-50%);background:#0891b2;color:#fff;padding:10px 22px;border-radius:999px;font-size:13px;font-weight:700;z-index:200;white-space:nowrap;box-shadow:0 4px 20px rgba(0,0,0,.4)}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const {useState,useEffect,useRef,useCallback}=React;
+
+// ── 상수 ─────────────────────────────
+const FEE=0.10;
+const PLANS=[
+  {id:"basic", name:"베이직", price:30000,desc:"자녀 1명",color:"#0891b2"},
+  {id:"family",name:"패밀리",price:50000,desc:"자녀 3명",color:"#7c3aed",popular:true},
+];
+// ══════════════════════════════════════════════════════
+//  TOSS TRANSFER BACKEND SIMULATION
+// ══════════════════════════════════════════════════════
+
+// ── DB 테이블 ──────────────────────────────────────────
+const DB_points       = {};   // userId → { balance, dailySent, dailyDate, monthlySent }
+const DB_transactions = [];   // 송금 내역
+const admin_requests  = [];   // 카카오페이 환전 신청 (구형)
+
+function getPoints(userId) {
+  const u = DB.users[userId];
+  if (!DB_points[userId]) {
+    DB_points[userId] = {
+      balance:      u.wallet.unlocked,
+      dailySent:    0,
+      dailyDate:    new Date().toDateString(),
+      monthlySent:  0,
+    };
+  }
+  // 날짜 바뀌면 일일 한도 리셋
+  if (DB_points[userId].dailyDate !== new Date().toDateString()) {
+    DB_points[userId].dailySent  = 0;
+    DB_points[userId].dailyDate  = new Date().toDateString();
+  }
+  return DB_points[userId];
+}
+
+// ── 한도 상수 ──────────────────────────────────────────
+const TOSS_MIN        = 1000;   // 최소 환전
+const TOSS_DAILY_MAX  = 20000;  // 1일 최대
+const TOSS_MONTHLY_MAX_DEFAULT = 50000; // 부모 기본 월 한도
+
+function getMonthlyLimit(userId) {
+  const u   = DB.users[userId];
+  const par = u.parentId ? DB.users[u.parentId] : null;
+  return par?.tossMonthlyLimit ?? TOSS_MONTHLY_MAX_DEFAULT;
+}
+
+// ── Mock Toss Transfer API ─────────────────────────────
+/**
+ * requestTossTransfer(amount, accountInfo)
+ * 실제 연동 시 Toss Payments Transfer API 호출 위치
+ * POST https://api.tosspayments.com/v1/transfer
+ * Headers: Authorization: Basic {Base64(secretKey:)}
+ * Body: { amount, toAccountNumber, toBankCode, memo }
+ */
+async function requestTossTransfer(amount, accountInfo) {
+  // Mock: 0.8초 딜레이 후 성공 반환
+  await new Promise(r => setTimeout(r, 800));
+  const succeed = Math.random() > 0.05; // 95% 성공률 시뮬레이션
+  if (!succeed) throw new Error("TOSS_API_ERROR: 일시적 오류");
+  return {
+    transferId:    `TXN-${Date.now()}`,
+    status:        "DONE",
+    amount,
+    receivedAt:    new Date().toISOString(),
+    accountInfo,
+  };
+}
+
+// ── 환전 실행 함수 ─────────────────────────────────────
+async function executeTossTransfer(userId, amount) {
+  const u   = DB.users[userId];
+  const pts = getPoints(userId);
+  const now = new Date();
+
+  // 한도 검증
+  if (amount < TOSS_MIN)
+    return { ok: false, msg: `최소 환전 금액은 ${TOSS_MIN.toLocaleString()}원이에요` };
+  if (pts.balance < amount)
+    return { ok: false, msg: "사용 가능 포인트가 부족해요 💸" };
+  if (pts.dailySent + amount > TOSS_DAILY_MAX)
+    return { ok: false, msg: `오늘 남은 한도: ${(TOSS_DAILY_MAX - pts.dailySent).toLocaleString()}원` };
+  const monthlyLimit = getMonthlyLimit(userId);
+  if (pts.monthlySent + amount > monthlyLimit)
+    return { ok: false, msg: `이번 달 한도 초과 (${monthlyLimit.toLocaleString()}원)` };
+
+  // points 테이블 차감
+  pts.balance     -= amount;
+  u.wallet.unlocked -= amount;
+  u.wallet.total    -= amount;
+
+  // transactions 테이블 — '송금 대기' 기록
+  const txn = {
+    id:          `TXN-${Date.now()}`,
+    userId,
+    userName:    u.name,
+    amount,
+    status:      "PENDING",
+    createdAt:   now.toLocaleString("ko-KR"),
+    completedAt: null,
+    tossResult:  null,
+  };
+  DB_transactions.unshift(txn);
+
+  // Toss API 호출 (Mock)
+  try {
+    const result = await requestTossTransfer(amount, { userId });
+    txn.status      = "DONE";
+    txn.completedAt = new Date().toLocaleString("ko-KR");
+    txn.tossResult  = result;
+    pts.dailySent   += amount;
+    pts.monthlySent += amount;
+    return { ok: true, txn };
+  } catch (e) {
+    txn.status = "FAILED";
+    // 롤백
+    pts.balance       += amount;
+    u.wallet.unlocked += amount;
+    u.wallet.total    += amount;
+    return { ok: false, msg: "토스 송금 중 오류가 발생했어요. 잠시 후 다시 시도해주세요." };
+  }
+}
+
+// ── 구형 카카오 환전 (유지) ────────────────────────────
+function submitExchange(userId, points) {
+  const u = DB.users[userId];
+  const req = {
+    id: `REQ-${Date.now()}`, userId, userName: u.name,
+    amount: points, points, status: "pending",
+    requestedAt: new Date().toLocaleString("ko-KR"),
+  };
+  admin_requests.unshift(req);
+  u.wallet.unlocked -= points;
+  u.wallet.total    -= points;
+  return req;
+}
+
+const BADGES=["🔥 청소년 인기!","⭐ 베스트셀러","💜 강추","🎯 요즘 핫함","✨ 신규 입점","👑 1위"];
+const COUPONS=[
+  {id:1, name:"올리브영 5,000원권",  emoji:"💄",price:5000,  brand:"OLIVEYOUNG", bg:"#052e16",c:"#4ade80", tag:"화장품 & 간식 쇼핑",   badge:BADGES[0], desc:"올리브영 전국 매장·앱에서 사용 가능"},
+  {id:2, name:"올리브영 10,000원권", emoji:"🛁",price:10000, brand:"OLIVEYOUNG", bg:"#064e3b",c:"#6ee7b7", tag:"화장품 & 간식 쇼핑",   badge:BADGES[1], desc:"올리브영 전국 매장·앱에서 사용 가능"},
+  {id:3, name:"인생네컷 4,000원권",  emoji:"📸",price:4000,  brand:"LIFEFOUR",   bg:"#2e1065",c:"#c4b5fd", tag:"친구와 추억 남기기",   badge:BADGES[2], desc:"인생네컷 전국 매장에서 즉시 사용 가능"},
+  {id:4, name:"메가커피 아이스 아메리카노",emoji:"☕",price:2500,brand:"MEGA",   bg:"#1c1003",c:"#fde68a", tag:"학원 가기 전 충전",    badge:BADGES[3], desc:"메가MGC커피 전국 매장에서 사용 가능"},
+  {id:5, name:"메가커피 스무디",     emoji:"🧋",price:4500,  brand:"MEGA",       bg:"#172554",c:"#bfdbfe", tag:"학원 가기 전 충전",    badge:BADGES[4], desc:"메가MGC커피 전국 매장에서 사용 가능"},
+  {id:6, name:"다이소 3,000원권",    emoji:"✏️",price:3000,  brand:"DAISO",      bg:"#4a1942",c:"#f0abfc", tag:"기깔나는 문구 쇼핑",   badge:BADGES[5], desc:"다이소 전국 매장에서 즉시 사용 가능"},
+  {id:7, name:"다이소 5,000원권",    emoji:"🛍️",price:5000,  brand:"DAISO",      bg:"#831843",c:"#f9a8d4", tag:"기깔나는 문구 쇼핑",   badge:BADGES[0], desc:"다이소 전국 매장에서 즉시 사용 가능"},
+  {id:8, name:"배달의민족 10,000원", emoji:"🍜",price:10000, brand:"BAEMIN",     bg:"#422006",c:"#fde68a", tag:"주말 마라탕 파티 🌶️", badge:BADGES[1], desc:"배달의민족 앱에서 즉시 사용 가능"},
+  {id:9, name:"GS25 3,000원 금액권", emoji:"🏪",price:3000,  brand:"GS25",       bg:"#1e1b4b",c:"#a5b4fc", tag:"편의점 꿀조합 털기",   badge:BADGES[2], desc:"GS25 전국 매장에서 즉시 사용 가능"},
+];
+const SOCIAL={
+  kakao:[{name:"김지우",email:"jiwoo@kakao.com",avatar:"🧒"},{name:"박서연",email:"seoyeon@kakao.com",avatar:"👧"}],
+  google:[{name:"이도현",email:"dohyun@gmail.com",avatar:"🧑"},{name:"최민준",email:"minjun@gmail.com",avatar:"👦"}],
+};
+
+// ── 스토어 ────────────────────────────
+let DB={
+  users:{
+    parent1:{id:"parent1",type:"parent",name:"김부모",email:"parent@test.com",pw:"1234",
+      children:["child1"],plan:"family",bonusEnabled:true,bonusMult:1.5,bonusCap:30,
+      subscriptions:[{date:"2026-03-28",amount:50000,plan:"패밀리"}]},
+    child1:{id:"child1",type:"child",name:"김지우",email:"child@test.com",pw:"1234",
+      parentId:"parent1",streak:7,goalMins:60,
+      wallet:{total:27000,unlocked:27000,locked:0},
+      detoxSecs:0,sessionHistory:[],coupons:[]},
+  },
+  adminFee:5000,
+};
+
+// ── 유틸 ─────────────────────────────
+const fw=n=>`${Math.floor(n).toLocaleString("ko-KR")}원`;
+const ft=s=>`${String(Math.floor(s/60)).padStart(2,"0")}:${String(s%60).padStart(2,"0")}`;
+const fh=s=>{const h=Math.floor(s/3600),m=Math.floor((s%3600)/60);return h?`${h}시간 ${m}분`:`${m}분`;};
+const getRank=s=>s>=30?{l:"💎 다이아",c:"#60a5fa"}:s>=14?{l:"🥇 골드",c:"#fbbf24"}:s>=7?{l:"🥈 실버",c:"#94a3b8"}:{l:"🥉 브론즈",c:"#cd7c45"};
+const calcRate=(pay,goalMins)=>pay*(1-FEE)/30/Math.max(goalMins,1);
+const calcEarn=(secs,goalMins,rate,mult)=>{
+  const gs=goalMins*60,ns=Math.min(secs,gs),os=Math.max(0,secs-gs);
+  const base=(ns/60)*rate,bonus=(os/60)*rate*mult;
+  return{base,bonus,total:base+bonus};
+};
+function simSocial(p,i){
+  const pr=SOCIAL[p][i];
+  const ex=Object.values(DB.users).find(u=>u.email===pr.email);
+  if(ex)return ex.id;
+  const id=`${p}_${Date.now()}`;
+  DB.users[id]={id,type:null,name:pr.name,email:pr.email,provider:p,avatar:pr.avatar,
+    parentId:null,children:[],streak:0,wallet:{total:0,unlocked:0,locked:0},
+    goalMins:60,detoxSecs:0,sessionHistory:[],coupons:[],plan:null,subscriptions:[]};
+  return id;
+}
+
+// ── Toast ─────────────────────────────
+function Toast({msg}){return msg?<div className="toast">{msg}</div>:null;}
+function useToast(){
+  const[msg,setMsg]=useState("");
+  const show=m=>{setMsg(m);setTimeout(()=>setMsg(""),2500);};
+  return[msg,show];
+}
+
+// ══════════════════════════════════════
+//  AUTH
+// ══════════════════════════════════════
+function Auth({onLogin}){
+  const[mode,setMode]=useState("main");
+  const[loading,setLoading]=useState(null);
+  const[sheet,setSheet]=useState(null);
+  const[utype,setUtype]=useState(null);
+  const[form,setForm]=useState({name:"",email:"",pw:"",childId:""});
+  const[err,setErr]=useState("");
+  const[ok,setOk]=useState("");
+  const set=k=>e=>setForm(f=>({...f,[k]:e.target.value}));
+
+  const doSocial=(p,i)=>{
+    setSheet(null);setLoading(p);
+    setTimeout(()=>{setLoading(null);onLogin(simSocial(p,i));},1500);
+  };
+  const doEmail=()=>{
+    const u=Object.values(DB.users).find(u=>u.email===form.email&&u.pw===form.pw);
+    if(!u){setErr("이메일 또는 비밀번호가 틀렸어요.");return;}onLogin(u.id);
+  };
+  const doSignup=()=>{
+    if(!form.name||!form.email||!form.pw){setErr("모든 항목을 입력해주세요.");return;}
+    if(Object.values(DB.users).find(u=>u.email===form.email)){setErr("이미 사용 중인 이메일이에요.");return;}
+    const id=`${utype}_${Date.now()}`;
+    if(utype==="child") DB.users[id]={id,type:"child",name:form.name,email:form.email,pw:form.pw,parentId:null,streak:0,wallet:{total:0,unlocked:0,locked:0},goalMins:60,detoxSecs:0,sessionHistory:[],coupons:[]};
+    else{DB.users[id]={id,type:"parent",name:form.name,email:form.email,pw:form.pw,children:form.childId?[form.childId]:[],plan:null,subscriptions:[],bonusEnabled:true,bonusMult:1.5,bonusCap:30};
+      if(form.childId&&DB.users[form.childId])DB.users[form.childId].parentId=id;}
+    setOk("가입 완료! 로그인해주세요.");setErr("");setMode("email");
+  };
+
+  return(
+    <div style={{minHeight:"100vh",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",padding:"0 24px"}}>
+      {sheet&&(
+        <div className="modal-overlay" onClick={()=>setSheet(null)}>
+          <div className="modal-box" onClick={e=>e.stopPropagation()}>
+            <div className="sheet-handle"/>
+            <p style={{textAlign:"center",color:"#6b7280",fontSize:12,marginBottom:20}}>{sheet==="kakao"?"💛 카카오 계정 선택":"🔵 구글 계정 선택"} (시뮬레이션)</p>
+            {SOCIAL[sheet].map((p,i)=>(
+              <button key={i} onClick={()=>doSocial(sheet,i)} style={{width:"100%",display:"flex",alignItems:"center",gap:16,padding:16,background:"#1e293b",border:"1px solid #334155",borderRadius:16,marginBottom:10,color:"#fff",textAlign:"left"}}>
+                <span style={{fontSize:32}}>{p.avatar}</span>
+                <div><p style={{fontWeight:700}}>{p.name}</p><p style={{fontSize:12,color:"#6b7280"}}>{p.email}</p></div>
+                <span style={{marginLeft:"auto",color:"#6b7280"}}>→</span>
+              </button>
+            ))}
+            <button className="btn-secondary" onClick={()=>setSheet(null)}>취소</button>
+          </div>
+        </div>
+      )}
+
+      {mode==="main"&&(
+        <div style={{width:"100%",maxWidth:360}}>
+          <div style={{textAlign:"center",marginBottom:40}}>
+            <h1 style={{fontSize:36,fontWeight:900,marginBottom:8}}><span style={{color:"#22d3ee"}}>Unplug</span> Teen</h1>
+            <p style={{color:"#6b7280",fontSize:14}}>📵 폰 내려놓고 보상 받자</p>
+          </div>
+          <div style={{display:"flex",flexDirection:"column",gap:12,marginBottom:24}}>
+            <button className="btn-kakao" onClick={()=>setSheet("kakao")} disabled={!!loading}>
+              {loading==="kakao"?<div className="spinner" style={{width:20,height:20,borderWidth:2}}/>:<span style={{fontSize:20}}>💛</span>}
+              {loading==="kakao"?"로그인 중…":"카카오로 시작하기"}
+            </button>
+            <button className="btn-google" onClick={()=>setSheet("google")} disabled={!!loading}>
+              {loading==="google"?<div className="spinner" style={{width:20,height:20,borderWidth:2,borderColor:"#374151",borderTopColor:"transparent"}}/>:<span style={{fontSize:20}}>🔵</span>}
+              {loading==="google"?"로그인 중…":"Google로 시작하기"}
+            </button>
+          </div>
+          <div style={{display:"flex",alignItems:"center",gap:12,marginBottom:20}}>
+            <div style={{flex:1,height:1,background:"#1f2937"}}/>
+            <span style={{color:"#4b5563",fontSize:12}}>또는</span>
+            <div style={{flex:1,height:1,background:"#1f2937"}}/>
+          </div>
+          <button className="btn-secondary" onClick={()=>{setMode("email");setErr("");}}>📧 이메일로 로그인</button>
+          <div className="card" style={{marginTop:20,fontSize:12,color:"#6b7280"}}>
+            <p style={{fontWeight:700,color:"#9ca3af",marginBottom:6}}>⚡ 테스트 계정</p>
+            <p>부모: parent@test.com / 1234</p>
+            <p>자녀: child@test.com / 1234</p>
+          </div>
+        </div>
+      )}
+
+      {mode==="email"&&(
+        <div className="card" style={{width:"100%",maxWidth:360}}>
+          <button onClick={()=>{setMode("main");setErr("");}} style={{background:"none",color:"#6b7280",fontSize:13,marginBottom:16}}>← 뒤로</button>
+          <p style={{fontWeight:900,fontSize:18,marginBottom:20}}>이메일 로그인</p>
+          {err&&<p style={{color:"#f87171",fontSize:12,background:"#2d0a0a",borderRadius:10,padding:"8px 12px",marginBottom:12}}>{err}</p>}
+          {ok&&<p style={{color:"#4ade80",fontSize:12,background:"#052e16",borderRadius:10,padding:"8px 12px",marginBottom:12}}>{ok}</p>}
+          {[["이메일","email","email"],["비밀번호","pw","password"]].map(([lb,k,t])=>(
+            <div key={k} style={{marginBottom:12}}>
+              <p style={{color:"#9ca3af",fontSize:12,marginBottom:6}}>{lb}</p>
+              <input type={t} className="input-field" value={form[k]} onChange={set(k)}/>
+            </div>
+          ))}
+          <button className="btn-primary" onClick={doEmail} style={{marginBottom:10,marginTop:8}}>로그인</button>
+          <button className="btn-secondary" onClick={()=>{setMode("signup_type");setErr("");}}>이메일로 회원가입</button>
+        </div>
+      )}
+
+      {mode==="signup_type"&&(
+        <div style={{width:"100%",maxWidth:360}}>
+          <button onClick={()=>setMode("email")} style={{background:"none",color:"#6b7280",fontSize:13,marginBottom:16}}>← 뒤로</button>
+          <p style={{fontWeight:900,fontSize:18,textAlign:"center",marginBottom:20}}>계정 유형 선택</p>
+          {[["parent","👨‍👩‍👧","부모 계정","자녀 관리 · 구독 결제"],["child","🧒","자녀 계정","디톡스 · 포인트 · 쿠폰"]].map(([t,ic,n,d])=>(
+            <button key={t} onClick={()=>{setUtype(t);setMode("signup");}} style={{width:"100%",background:"#111827",border:"1px solid #1f2937",borderRadius:20,padding:20,textAlign:"left",marginBottom:12,color:"#fff"}}>
+              <span style={{fontSize:32,display:"block",marginBottom:8}}>{ic}</span>
+              <p style={{fontWeight:900,fontSize:16}}>{n}</p>
+              <p style={{color:"#6b7280",fontSize:12,marginTop:4}}>{d}</p>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {mode==="signup"&&(
+        <div className="card" style={{width:"100%",maxWidth:360}}>
+          <button onClick={()=>setMode("signup_type")} style={{background:"none",color:"#6b7280",fontSize:13,marginBottom:16}}>← 뒤로</button>
+          <p style={{fontWeight:900,fontSize:18,marginBottom:20}}>{utype==="parent"?"부모":"자녀"} 회원가입</p>
+          {err&&<p style={{color:"#f87171",fontSize:12,background:"#2d0a0a",borderRadius:10,padding:"8px 12px",marginBottom:12}}>{err}</p>}
+          {[["이름","name","text"],["이메일","email","email"],["비밀번호","pw","password"]].map(([lb,k,t])=>(
+            <div key={k} style={{marginBottom:12}}>
+              <p style={{color:"#9ca3af",fontSize:12,marginBottom:6}}>{lb}</p>
+              <input type={t} className="input-field" value={form[k]} onChange={set(k)}/>
+            </div>
+          ))}
+          {utype==="parent"&&(
+            <div style={{marginBottom:12}}>
+              <p style={{color:"#9ca3af",fontSize:12,marginBottom:6}}>자녀 ID <span style={{color:"#4b5563"}}>(선택)</span></p>
+              <input type="text" className="input-field" placeholder="child1" value={form.childId} onChange={set("childId")}/>
+            </div>
+          )}
+          <button className="btn-primary" onClick={doSignup} style={{marginTop:8}}>가입하기</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ══════════════════════════════════════
+//  ONBOARDING
+// ══════════════════════════════════════
+function Onboarding({userId,onDone}){
+  const[step,setStep]=useState("type");
+  const[childId,setChildId]=useState("");
+  const[err,setErr]=useState("");
+  const u=DB.users[userId];
+  useEffect(()=>{if(step==="child_done"){u.type="child";setTimeout(onDone,900);};},[step]);
+  const confirm=()=>{
+    if(childId&&!DB.users[childId]){setErr("존재하지 않는 자녀 ID예요.");return;}
+    u.type="parent";u.children=childId?[childId]:[];
+    if(childId&&DB.users[childId])DB.users[childId].parentId=userId;
+    onDone();
+  };
+  return(
+    <div style={{minHeight:"100vh",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",padding:"0 24px"}}>
+      <div style={{width:"100%",maxWidth:360}}>
+        <div style={{textAlign:"center",marginBottom:32}}>
+          <div style={{fontSize:52,marginBottom:12}}>{u.avatar||"👋"}</div>
+          <p style={{fontWeight:900,fontSize:20,color:"#fff"}}>{u.name}님, 반가워요!</p>
+          <p style={{color:"#6b7280",fontSize:13,marginTop:6}}>계정 설정을 마저 완료해주세요</p>
+        </div>
+        {step==="type"&&(
+          <div style={{display:"flex",flexDirection:"column",gap:12}}>
+            {[["parent","👨‍👩‍👧","부모예요","자녀 관리 · 구독 결제"],["child","🧒","자녀예요","디톡스 · 포인트 · 쿠폰"]].map(([t,ic,n,d])=>(
+              <button key={t} onClick={()=>t==="parent"?setStep("link"):setStep("child_done")} style={{background:"#111827",border:"1px solid #1f2937",borderRadius:20,padding:20,textAlign:"left",color:"#fff"}}>
+                <div style={{display:"flex",alignItems:"center",gap:16}}>
+                  <span style={{fontSize:36}}>{ic}</span>
+                  <div><p style={{fontWeight:900,fontSize:16}}>{n}</p><p style={{color:"#6b7280",fontSize:12,marginTop:4}}>{d}</p></div>
+                  <span style={{marginLeft:"auto",color:"#4b5563"}}>→</span>
+                </div>
+              </button>
+            ))}
+          </div>
+        )}
+        {step==="link"&&(
+          <div>
+            {err&&<p style={{color:"#f87171",fontSize:12,background:"#2d0a0a",borderRadius:10,padding:"8px 12px",marginBottom:12}}>{err}</p>}
+            <div className="card" style={{marginBottom:16}}>
+              <p style={{color:"#9ca3af",fontSize:12,marginBottom:8}}>자녀 ID <span style={{color:"#4b5563"}}>(선택)</span></p>
+              <input className="input-field" placeholder="child1" value={childId} onChange={e=>setChildId(e.target.value)}/>
+              <p style={{color:"#4b5563",fontSize:11,marginTop:8}}>테스트: <span style={{color:"#22d3ee",fontFamily:"monospace"}}>child1</span></p>
+            </div>
+            <button className="btn-primary" onClick={confirm} style={{marginBottom:8}}>{childId?"자녀 연동 후 시작":"나중에 연동"}</button>
+            <button onClick={()=>setStep("type")} style={{background:"none",color:"#4b5563",fontSize:13,width:"100%",padding:"8px 0"}}>← 뒤로</button>
+          </div>
+        )}
+        {step==="child_done"&&(
+          <div style={{textAlign:"center"}}><div className="spinner" style={{margin:"0 auto 16px"}}/><p style={{color:"#fff",fontWeight:700}}>설정 중…</p></div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ══════════════════════════════════════
+//  SUBSCRIPTION
+// ══════════════════════════════════════
+function Subscription({userId,onBack,onSuccess}){
+  const[sel,setSel]=useState("family");
+  const[step,setStep]=useState("plan");
+  const[pay,setPay]=useState("toss");
+  const plan=PLANS.find(p=>p.id===sel);
+  const u=DB.users[userId];
+
+  const doPay=()=>{
+    setStep("processing");
+    setTimeout(()=>{
+      const fee=Math.floor(plan.price*FEE),wallet=Math.floor(plan.price*(1-FEE));
+      DB.adminFee+=fee;
+      u.plan=plan.id;
+      u.subscriptions=[...(u.subscriptions||[]),{date:new Date().toLocaleDateString("ko-KR"),amount:plan.price,plan:plan.name}];
+      u.children?.forEach(cid=>{const c=DB.users[cid];if(c){c.wallet.total+=wallet;c.wallet.locked+=wallet;}});
+      setStep("done");
+    },2000);
+  };
+
+  return(
+    <div style={{minHeight:"100vh",paddingBottom:40}}>
+      <div style={{display:"flex",alignItems:"center",gap:12,padding:"24px 20px 16px",borderBottom:"1px solid #1f2937"}}>
+        <button onClick={onBack} style={{background:"none",color:"#9ca3af",fontSize:20}}>←</button>
+        <p style={{fontWeight:900,fontSize:18}}>구독 플랜 선택</p>
+      </div>
+      {step==="plan"&&(
+        <div style={{padding:"20px 20px 0"}}>
+          {PLANS.map(p=>(
+            <button key={p.id} onClick={()=>setSel(p.id)} style={{width:"100%",background:"#111827",border:`1px solid ${sel===p.id?"#06b6d4":"#1f2937"}`,borderRadius:20,padding:20,textAlign:"left",marginBottom:12,color:"#fff"}}>
+              <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start"}}>
+                <div>{p.popular&&<span className="tag-cyan" style={{display:"inline-block",marginBottom:8}}>인기</span>}
+                  <p style={{fontWeight:900,fontSize:18,display:"block"}}>{p.name}</p>
+                  <p style={{color:"#6b7280",fontSize:13}}>{p.desc}</p>
+                </div>
+                <div style={{textAlign:"right"}}><p style={{fontWeight:900,fontSize:24}}>{p.price.toLocaleString()}</p><p style={{color:"#6b7280",fontSize:12}}>원/월</p></div>
+              </div>
+            </button>
+          ))}
+          <div className="card" style={{marginBottom:16}}>
+            <p style={{fontSize:12,fontWeight:700,color:"#d1d5db",marginBottom:12}}>💰 10/90 정산 구조</p>
+            <div style={{display:"flex",gap:8}}>
+              <div style={{flex:1,background:"#2e1065",border:"1px solid #4c1d95",borderRadius:12,padding:12,textAlign:"center"}}>
+                <p style={{fontWeight:900,color:"#a78bfa",fontSize:18}}>10%</p>
+                <p style={{color:"#9ca3af",fontSize:11}}>플랫폼 수수료</p>
+                <p style={{color:"#a78bfa",fontWeight:700,fontSize:13}}>{fw(plan.price*0.1)}</p>
+              </div>
+              <div style={{flex:1,background:"#083344",border:"1px solid #164e63",borderRadius:12,padding:12,textAlign:"center"}}>
+                <p style={{fontWeight:900,color:"#22d3ee",fontSize:18}}>90%</p>
+                <p style={{color:"#9ca3af",fontSize:11}}>자녀 월 예산</p>
+                <p style={{color:"#22d3ee",fontWeight:700,fontSize:13}}>{fw(plan.price*0.9)}</p>
+              </div>
+            </div>
+            <p style={{color:"#4b5563",fontSize:11,marginTop:10,textAlign:"center"}}>분당 단가: {fw(calcRate(plan.price,60))} (60분 기준)</p>
+          </div>
+          <button className="btn-primary" onClick={()=>setStep("payment")}>결제하기 → {fw(plan.price)}</button>
+        </div>
+      )}
+      {step==="payment"&&(
+        <div style={{padding:"20px 20px 0"}}>
+          <div className="card" style={{marginBottom:16}}>
+            <p style={{color:"#9ca3af",fontSize:12,marginBottom:4}}>결제 금액</p>
+            <p style={{fontWeight:900,fontSize:24}}>{fw(plan.price)}</p>
+          </div>
+          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,marginBottom:16}}>
+            {[["toss","💙 토스"],["kakao","💛 카카오"],["card","💳 카드"],["naver","💚 네이버"]].map(([id,lb])=>(
+              <button key={id} onClick={()=>setPay(id)} style={{padding:12,borderRadius:12,border:`1px solid ${pay===id?"#06b6d4":"#1f2937"}`,background:pay===id?"#1f2937":"#111827",color:pay===id?"#fff":"#6b7280",fontSize:13,fontWeight:700}}>{lb}</button>
+            ))}
+          </div>
+          <div style={{background:"#451a03",border:"1px solid #78350f",borderRadius:12,padding:12,fontSize:12,color:"#fde68a",marginBottom:16}}>⚠️ 실제 결제가 발생하지 않는 시뮬레이션입니다</div>
+          <button className="btn-primary" onClick={doPay} style={{marginBottom:8}}>결제 승인</button>
+          <button className="btn-secondary" onClick={()=>setStep("plan")}>← 플랜 변경</button>
+        </div>
+      )}
+      {step==="processing"&&(
+        <div style={{display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",height:360,gap:20}}>
+          <div className="spinner"/><p style={{fontWeight:700,fontSize:18}}>결제 처리 중…</p>
+        </div>
+      )}
+      {step==="done"&&(
+        <div style={{padding:"40px 20px 0",display:"flex",flexDirection:"column",alignItems:"center",gap:20}}>
+          <div style={{fontSize:60}}>🎉</div>
+          <p style={{fontWeight:900,fontSize:24}}>결제 완료!</p>
+          <div className="card" style={{width:"100%"}}>
+            {[["플랜",plan.name],["결제금",fw(plan.price)],["수수료(10%)",fw(plan.price*0.1)],["자녀 월 예산(90%)",fw(plan.price*0.9)],["분당 단가",fw(calcRate(plan.price,60))]].map(([lb,v])=>(
+              <div key={lb} style={{display:"flex",justifyContent:"space-between",padding:"8px 0",borderBottom:"1px solid #1f2937",fontSize:13}}>
+                <span style={{color:"#9ca3af"}}>{lb}</span><span style={{fontWeight:700}}>{v}</span>
+              </div>
+            ))}
+          </div>
+          <button className="btn-primary" style={{width:"100%"}} onClick={onSuccess}>대시보드로 →</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ══════════════════════════════════════
+//  EARNING METER
+// ══════════════════════════════════════
+function EarningMeter({secs,goalMins,rate,mult,bonusEnabled,bonusCap}){
+  const gs=goalMins*60,isBonus=bonusEnabled&&secs>gs;
+  const{base,bonus,total}=calcEarn(secs,goalMins,rate,bonusEnabled?mult:1);
+  const np=Math.min((secs/gs)*100,100),bp=bonusCap>0?Math.min((Math.max(0,secs-gs)/60/bonusCap)*100,100):0;
+  return(
+    <div style={{background:isBonus?"rgba(120,53,15,0.5)":"#111827",border:`1px solid ${isBonus?"#92400e":"#083344"}`,borderRadius:20,padding:16}}>
+      <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-end",marginBottom:12}}>
+        <div>
+          <p style={{color:"#9ca3af",fontSize:11,marginBottom:4}}>이번 세션 수익</p>
+          <p style={{fontWeight:900,fontSize:28,color:isBonus?"#fbbf24":"#4ade80"}}>{fw(total)}</p>
+        </div>
+        <div style={{textAlign:"right"}}>
+          {isBonus&&<span className="tag-amber" style={{display:"block",marginBottom:4}}>🔥 보너스!</span>}
+          <p style={{color:"#6b7280",fontSize:11}}>{ft(secs)} 경과</p>
+        </div>
+      </div>
+      <div style={{marginBottom:10}}>
+        <div style={{display:"flex",justifyContent:"space-between",fontSize:11,marginBottom:4}}>
+          <span style={{color:"#9ca3af"}}>기본 ({goalMins}분)</span>
+          <span style={{color:"#22d3ee",fontWeight:700}}>{fw(base)}</span>
+        </div>
+        <div className="progress-track" style={{height:8}}>
+          <div style={{height:"100%",borderRadius:999,background:"linear-gradient(90deg,#06b6d4,#3b82f6)",width:`${np}%`,transition:"width .5s"}}/>
+        </div>
+      </div>
+      {bonusEnabled&&(
+        <div>
+          <div style={{display:"flex",justifyContent:"space-between",fontSize:11,marginBottom:4}}>
+            <span style={{color:"#9ca3af"}}>보너스 ×{mult} (최대 {bonusCap}분)</span>
+            <span style={{color:bonus>0?"#fbbf24":"#4b5563",fontWeight:700}}>{fw(bonus)}</span>
+          </div>
+          <div className="progress-track" style={{height:8}}>
+            <div style={{height:"100%",borderRadius:999,background:"linear-gradient(90deg,#f59e0b,#f97316)",width:`${bp}%`,transition:"width .5s"}}/>
+          </div>
+        </div>
+      )}
+      <div style={{display:"flex",gap:8,marginTop:10,flexWrap:"wrap"}}>
+        <span style={{fontSize:11,background:"#1f2937",color:"#9ca3af",padding:"4px 10px",borderRadius:999}}>분당 {fw(rate)}</span>
+        {bonusEnabled&&<span style={{fontSize:11,background:"#451a03",color:"#fbbf24",border:"1px solid #78350f",padding:"4px 10px",borderRadius:999}}>보너스 분당 {fw(rate*mult)}</span>}
+      </div>
+    </div>
+  );
+}
+
+// ══════════════════════════════════════
+//  CHILD APP
+// ══════════════════════════════════════
+function ChildApp({userId,onLogout}){
+  const[,tick]=useState(0);const rf=()=>tick(n=>n+1);
+  const[tab,setTab]=useState("home");
+  const[running,setRunning]=useState(false);
+  const[elapsed,setElapsed]=useState(0);
+  const[failed,setFailed]=useState(false);
+  const[buying,setBuying]=useState(null);
+  const[toastMsg,showToast]=useToast();
+  const iv=useRef(null);
+
+  const ep=useCallback(()=>{
+    const u=DB.users[userId],p=u.parentId?DB.users[u.parentId]:null;
+    const last=p?.subscriptions?.slice(-1)[0];
+    const pay=last?.amount||0;
+    return{rate:calcRate(pay,u.goalMins),bonusEnabled:p?.bonusEnabled??true,bonusMult:p?.bonusMult??1.5,bonusCap:p?.bonusCap??30,daily:pay*(1-FEE)/30};
+  },[userId]);
+
+  const stop=useCallback((fail=false)=>{
+    if(!iv.current)return;
+    clearInterval(iv.current);iv.current=null;setRunning(false);
+    if(fail){setFailed(true);return;}
+    const u=DB.users[userId],e=ep();
+    const{total,base,bonus}=calcEarn(elapsed,u.goalMins,e.rate,e.bonusEnabled?e.bonusMult:1);
+    if(total>0){
+      u.wallet.unlocked=(u.wallet.unlocked||0)+total;
+      u.wallet.total=(u.wallet.total||0)+total;
+      u.sessionHistory=[{date:new Date().toLocaleString("ko-KR"),secs:elapsed,earned:total,base,bonus},...(u.sessionHistory||[]).slice(0,19)];
+      u.detoxSecs=(u.detoxSecs||0)+elapsed;
+    }
+    rf();
+  },[elapsed,userId,ep]);
+
+  const start=useCallback(()=>{
+    setFailed(false);setElapsed(0);setRunning(true);
+    iv.current=setInterval(()=>setElapsed(s=>s+1),1000);
+  },[]);
+
+  useEffect(()=>{
+    const onV=()=>{if(document.hidden&&running)stop(true);};
+    const onB=()=>{if(running)stop(true);};
+    document.addEventListener("visibilitychange",onV);
+    window.addEventListener("blur",onB);
+    return()=>{document.removeEventListener("visibilitychange",onV);window.removeEventListener("blur",onB);};
+  },[running,stop]);
+  useEffect(()=>()=>clearInterval(iv.current),[]);
+
+  const u=DB.users[userId],e=ep();
+  const rank=getRank(u.streak||0);
+  const goalSecs=(u.goalMins||60)*60;
+  const goalPct=Math.min((elapsed/goalSecs)*100,100);
+  const unlockPct=u.wallet.total>0?(u.wallet.unlocked/u.wallet.total*100):0;
+  const unused=(u.coupons||[]).filter(c=>!c.used).length;
+
+  const doBuy=()=>{
+    if(u.wallet.unlocked<buying.price){showToast("💸 잔액이 부족해요!");setBuying(null);return;}
+    u.wallet.unlocked-=buying.price;u.wallet.total-=buying.price;
+    const t={id:Date.now(),...buying,serial:`${buying.brand}-${Date.now().toString(36).toUpperCase()}`,purchasedAt:new Date().toLocaleString("ko-KR"),expiry:new Date(Date.now()+90*86400000).toLocaleDateString("ko-KR"),used:false};
+    u.coupons=[t,...(u.coupons||[])];setBuying(null);setTab("wallet");rf();
+    showToast(`🎁 ${buying.name} 저장됐어요!`);
+  };
+
+  return(
+    <div style={{minHeight:"100vh",paddingBottom:40}}>
+      <Toast msg={toastMsg}/>
+      {buying&&(
+        <div className="modal-overlay" onClick={()=>setBuying(null)}>
+          <div className="modal-box" onClick={e=>e.stopPropagation()}>
+            <div className="sheet-handle"/>
+            <div style={{width:64,height:64,borderRadius:16,background:buying.bg,display:"flex",alignItems:"center",justifyContent:"center",fontSize:28,margin:"0 auto 10px",boxShadow:`0 0 24px ${buying.c}33`}}>{buying.emoji}</div>
+            <p style={{fontWeight:900,fontSize:17,textAlign:"center",marginBottom:4}}>{buying.name}</p>
+            <p style={{textAlign:"center",fontSize:11,color:buying.c,marginBottom:6,opacity:.85}}>🏷 {buying.tag}</p>
+            <div style={{background:"#050810",borderRadius:10,padding:"8px 14px",marginBottom:14,display:"flex",alignItems:"center",gap:8}}>
+              <span style={{fontSize:14}}>📍</span>
+              <p style={{fontSize:11,color:"#475569",lineHeight:1.5}}>이 쿠폰은 <span style={{color:"#94a3b8",fontWeight:600}}>전국 매장</span>에서 <span style={{color:"#94a3b8",fontWeight:600}}>바코드로 즉시 사용</span> 가능합니다<br/><span style={{color:"#334155"}}>{buying.desc}</span></p>
+            </div>
+            <div className="card" style={{marginBottom:16}}>
+              {[["쿠폰 가격",fw(buying.price),"#fff"],["사용가능",fw(u.wallet.unlocked),"#4ade80"],["구매 후",fw(u.wallet.unlocked-buying.price),"#22d3ee"]].map(([lb,v,c])=>(
+                <div key={lb} style={{display:"flex",justifyContent:"space-between",padding:"7px 0",borderBottom:"1px solid #1f2937",fontSize:13}}>
+                  <span style={{color:"#9ca3af"}}>{lb}</span><span style={{fontWeight:700,color:c}}>{v}</span>
+                </div>
+              ))}
+            </div>
+            <div style={{display:"flex",gap:10}}>
+              <button className="btn-secondary" style={{flex:1}} onClick={()=>setBuying(null)}>취소</button>
+              <button onClick={doBuy} style={{flex:1,padding:13,borderRadius:12,background:buying.bg,color:buying.c,fontWeight:900,fontSize:15}}>구매하기</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 헤더 */}
+      <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",padding:"20px 20px 8px"}}>
+        <div>
+          <p style={{fontWeight:900,fontSize:16}}>{u.name} <span style={{fontSize:11,fontWeight:400,color:rank.c}}>{rank.l}</span></p>
+          <p style={{color:"#6b7280",fontSize:11}}>사용가능 <span style={{color:"#4ade80",fontWeight:700}}>{fw(u.wallet.unlocked)}</span></p>
+        </div>
+        <div style={{display:"flex",gap:8,alignItems:"center"}}>
+          {e.rate>0&&<span style={{fontSize:11,background:"#111827",border:"1px solid #1f2937",borderRadius:999,padding:"5px 10px",color:"#9ca3af"}}>분당 <span style={{color:"#22d3ee",fontWeight:700}}>{fw(e.rate)}</span></span>}
+          <button onClick={onLogout} style={{background:"none",color:"#4b5563",fontSize:11}}>로그아웃</button>
+        </div>
+      </div>
+
+      {/* 지갑 바 */}
+      <div className="card" style={{margin:"0 20px 12px"}}>
+        <div style={{display:"flex",justifyContent:"space-between",fontSize:11,marginBottom:6}}>
+          <span style={{color:"#9ca3af"}}>🔓 사용 가능</span>
+          <span style={{color:"#4ade80",fontWeight:700}}>{unlockPct.toFixed(1)}%</span>
+        </div>
+        <div className="progress-track" style={{height:8}}>
+          <div style={{height:"100%",borderRadius:999,background:"linear-gradient(90deg,#22c55e,#10b981)",width:`${unlockPct}%`,transition:"width .3s"}}/>
+        </div>
+        <div style={{display:"flex",justifyContent:"space-between",fontSize:11,marginTop:6}}>
+          <span style={{color:"#4ade80"}}>{fw(u.wallet.unlocked)} 사용가능</span>
+          {u.wallet.locked>0&&<span style={{color:"#d97706"}}>{fw(u.wallet.locked)} 잠금</span>}
+        </div>
+      </div>
+
+      {/* 탭 */}
+      <div className="tab-bar" style={{marginBottom:12}}>
+        {[["home","🏠 홈"],["toss","💙 토스 환전"],["market","🛒 마켓"],["wallet","🎫 쿠폰"],["history","📈 기록"]].map(([id,lb])=>(
+          <button key={id} onClick={()=>setTab(id)} className={`tab${tab===id?" active":""}`} style={{position:"relative"}}>
+            {lb}{id==="wallet"&&unused>0&&<span style={{position:"absolute",top:-4,right:-2,width:16,height:16,background:"#ef4444",borderRadius:"50%",fontSize:10,fontWeight:900,display:"flex",alignItems:"center",justifyContent:"center"}}>{unused}</span>}
+          </button>
+        ))}
+      </div>
+
+      {failed&&(
+        <div style={{margin:"0 20px 12px",background:"#2d0a0a",border:"1px solid #7f1d1d",borderRadius:16,padding:12,display:"flex",alignItems:"center",gap:12}}>
+          <span style={{fontSize:24}}>😵</span>
+          <div style={{flex:1}}><p style={{fontWeight:700,color:"#f87171",fontSize:14}}>집중 실패!</p><p style={{color:"#9ca3af",fontSize:12}}>이번 세션은 저장되지 않아요.</p></div>
+          <button onClick={()=>setFailed(false)} style={{background:"none",color:"#6b7280",fontSize:18}}>✕</button>
+        </div>
+      )}
+
+      {/* 홈 */}
+      {tab==="home"&&(
+        <div style={{padding:"0 20px",display:"flex",flexDirection:"column",alignItems:"center",gap:16}}>
+          <div className="card" style={{width:"100%"}}>
+            <div style={{display:"flex",justifyContent:"space-between",fontSize:12,marginBottom:6}}>
+              <span style={{color:"#9ca3af"}}>오늘 목표 {u.goalMins}분</span>
+              <span style={{color:goalPct>=100?"#4ade80":"#22d3ee",fontWeight:700}}>{goalPct.toFixed(0)}%{goalPct>=100?" 🎉":""}</span>
+            </div>
+            <div className="progress-track" style={{height:10}}>
+              <div style={{height:"100%",borderRadius:999,background:goalPct>=100?"linear-gradient(90deg,#22c55e,#10b981)":"linear-gradient(90deg,#06b6d4,#3b82f6)",width:`${goalPct}%`,transition:"width .5s"}}/>
+            </div>
+          </div>
+
+          <div style={{position:"relative",display:"flex",alignItems:"center",justifyContent:"center"}}>
+            {running&&<div className="ping" style={{position:"absolute",width:176,height:176,border:"2px solid #22d3ee",borderRadius:"50%",opacity:.3}}/>}
+            <button onClick={running?()=>stop(false):start}
+              className={running?"pulse":""}
+              style={{width:176,height:176,borderRadius:"50%",background:running?"linear-gradient(135deg,#0891b2,#1d4ed8)":"linear-gradient(135deg,#1f2937,#111827)",boxShadow:running?"0 0 40px rgba(6,182,212,.3)":"none",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:4,color:"#fff",fontSize:14,fontWeight:900}}>
+              <span style={{fontSize:40}}>{running?"🌬️":"📵"}</span>
+              <span>{running?"완료하기":"시작하기"}</span>
+              {running&&<span style={{fontFamily:"monospace",color:"#67e8f9",fontSize:15}}>{ft(elapsed)}</span>}
+            </button>
+          </div>
+
+          {running&&<div style={{width:"100%"}}><EarningMeter secs={elapsed} goalMins={u.goalMins} rate={e.rate} mult={e.bonusMult} bonusEnabled={e.bonusEnabled} bonusCap={e.bonusCap}/></div>}
+
+          {!running&&e.rate>0&&(
+            <div className="card" style={{width:"100%"}}>
+              <p style={{color:"#9ca3af",fontSize:12,fontWeight:700,marginBottom:12}}>💡 오늘 달성 시 예상 수익</p>
+              <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:8}}>
+                {[["기본 달성",fw(e.rate*u.goalMins),"#22d3ee"],["일 예산",fw(e.daily),"#60a5fa"],["보너스",e.bonusEnabled?fw(e.rate*e.bonusMult*30):"비활성","#fbbf24"]].map(([lb,v,c])=>(
+                  <div key={lb} style={{background:"#1f2937",borderRadius:12,padding:"10px 8px",textAlign:"center"}}>
+                    <p style={{color:"#6b7280",fontSize:10,marginBottom:4}}>{lb}</p>
+                    <p style={{fontWeight:900,fontSize:12,color:c}}>{v}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+          {e.rate===0&&!running&&(
+            <div style={{background:"#451a03",border:"1px solid #78350f",borderRadius:16,padding:16,textAlign:"center",width:"100%"}}>
+              <p style={{color:"#fde68a",fontWeight:700,fontSize:13}}>⚠️ 부모님 구독이 필요해요</p>
+              <p style={{color:"#9ca3af",fontSize:12,marginTop:4}}>구독 후 보상 엔진이 활성화돼요</p>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ── 토스 환전 ── */}
+      {tab==="toss"&&(()=>{
+        const pts          = getPoints(userId);
+        const monthlyLimit = getMonthlyLimit(userId);
+        const dailyLeft    = Math.max(0, TOSS_DAILY_MAX  - pts.dailySent);
+        const monthlyLeft  = Math.max(0, monthlyLimit    - pts.monthlySent);
+        const maxNow       = Math.min(pts.balance, dailyLeft, monthlyLeft);
+        const canSend      = tossAmt >= TOSS_MIN && tossAmt <= maxNow && !tossSending;
+
+        // 한도 이유 설명
+        let limitReason = "";
+        if (tossAmt > pts.balance)       limitReason = "포인트 잔액 부족";
+        else if (tossAmt > dailyLeft)    limitReason = `오늘 한도 초과 (남은 ${dailyLeft.toLocaleString()}원)`;
+        else if (tossAmt > monthlyLeft)  limitReason = `월 한도 초과 (남은 ${monthlyLeft.toLocaleString()}원)`;
+        else if (tossAmt < TOSS_MIN)     limitReason = `최소 ${TOSS_MIN.toLocaleString()}원부터 가능`;
+
+        const doToss = async () => {
+          setTossErr(""); setTossSending(true);
+          const res = await executeTossTransfer(userId, tossAmt);
+          setTossSending(false);
+          if (res.ok) { setTossDone(res.txn); rf(); }
+          else setTossErr(res.msg);
+        };
+
+        // Toss 딥링크 (실제 환경에선 toss://send?amount=xxx 형식)
+        const tossDeepLink = `https://toss.im/transfer-web/remit/landing?amount=${tossAmt}`;
+        const myTxns = DB_transactions.filter(t => t.userId === userId);
+        const parentU = u.parentId ? DB.users[u.parentId] : null;
+
+        return(
+          <div style={{padding:"0 20px",paddingBottom:40}}>
+
+            {/* 송금 완료 팝업 */}
+            {tossDone && (
+              <div className="modal-overlay" onClick={()=>setTossDone(null)}>
+                <div className="modal-box" onClick={e=>e.stopPropagation()} style={{textAlign:"center"}}>
+                  <div className="sheet-handle"/>
+                  {/* 토스 로고 영역 */}
+                  <div style={{width:72,height:72,borderRadius:"50%",background:"#0064FF",display:"flex",alignItems:"center",justifyContent:"center",margin:"0 auto 16px",boxShadow:"0 0 32px rgba(0,100,255,.4)"}}>
+                    <svg width="38" height="38" viewBox="0 0 48 48" fill="none">
+                      <path d="M14 24 L21 31 L34 17" stroke="white" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"/>
+                    </svg>
+                  </div>
+                  <p style={{fontWeight:900,fontSize:22,color:"#f1f5f9",marginBottom:6}}>송금 완료!</p>
+                  <p style={{color:"#0064FF",fontWeight:800,fontSize:28,marginBottom:4}}>{tossDone.amount.toLocaleString()}원</p>
+                  <p style={{color:"#94a3b8",fontSize:14,marginBottom:20}}>토스머니로 발송됐어요 💙</p>
+                  <div style={{background:"#0a0f1e",borderRadius:14,padding:"14px 18px",marginBottom:20,textAlign:"left"}}>
+                    {[["거래 번호",tossDone.id],["송금 금액",`${tossDone.amount.toLocaleString()}원`],["완료 시각",tossDone.completedAt],["상태","DONE ✅"]].map(([lb,v])=>(
+                      <div key={lb} style={{display:"flex",justifyContent:"space-between",padding:"6px 0",borderBottom:"1px solid #0f172a",fontSize:12}}>
+                        <span style={{color:"#475569"}}>{lb}</span>
+                        <span style={{fontWeight:700,color:"#e2e8f0",fontFamily:lb==="거래 번호"?"monospace":"inherit",fontSize:lb==="거래 번호"?11:13}}>{v}</span>
+                      </div>
+                    ))}
+                  </div>
+                  {/* 토스 앱 이동 딥링크 */}
+                  <a href={tossDeepLink} target="_blank" rel="noreferrer"
+                    style={{display:"flex",alignItems:"center",justifyContent:"center",gap:10,width:"100%",padding:"14px 0",borderRadius:14,background:"#0064FF",color:"#fff",fontWeight:900,fontSize:16,marginBottom:10,textDecoration:"none",boxShadow:"0 4px 20px rgba(0,100,255,.35)"}}>
+                    <span style={{fontSize:20}}>💙</span> 토스 앱에서 확인하기
+                  </a>
+                  <button onClick={()=>setTossDone(null)} style={{width:"100%",padding:"12px 0",borderRadius:14,background:"#1e293b",color:"#94a3b8",fontWeight:700,fontSize:14}}>닫기</button>
+                </div>
+              </div>
+            )}
+
+            {/* ① 잔액 헤더 */}
+            <div style={{background:"linear-gradient(135deg,#001a66,#0040cc)",border:"1px solid #0050ff44",borderRadius:24,padding:"24px 22px",marginBottom:14,position:"relative",overflow:"hidden"}}>
+              <div style={{position:"absolute",right:-30,top:-30,width:140,height:140,borderRadius:"50%",background:"#0064FF",opacity:.12}}/>
+              <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:16}}>
+                <div style={{width:32,height:32,borderRadius:"50%",background:"#0064FF",display:"flex",alignItems:"center",justifyContent:"center"}}>
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M7 12L10.5 15.5L17 8.5" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
+                </div>
+                <span style={{fontWeight:800,fontSize:15,color:"#93c5fd",letterSpacing:.5}}>토스 환전소</span>
+              </div>
+              <p style={{color:"#93c5fd",fontSize:12,marginBottom:4}}>사용 가능 포인트</p>
+              <p style={{fontWeight:900,fontSize:38,color:"#fff",lineHeight:1}}>{pts.balance.toLocaleString()}<span style={{fontSize:18,color:"#60a5fa",marginLeft:6}}>P</span></p>
+              <p style={{fontSize:12,color:"#3b82f6",marginTop:6}}>= <span style={{color:"#93c5fd",fontWeight:700}}>{pts.balance.toLocaleString()}원</span> 즉시 환전 가능</p>
+            </div>
+
+            {/* ② 이번달 부모 승인 용돈 */}
+            <div style={{background:"#0a0f1e",border:"1px solid #1e293b",borderRadius:16,padding:"14px 18px",marginBottom:14,display:"flex",alignItems:"center",gap:14}}>
+              <span style={{fontSize:28}}>👨‍👩‍👧</span>
+              <div style={{flex:1}}>
+                <p style={{fontSize:12,color:"#475569",marginBottom:3}}>이번 달 부모님이 승인한 용돈 잔액</p>
+                <p style={{fontWeight:900,fontSize:22,color:"#f1f5f9"}}>{monthlyLeft.toLocaleString()}<span style={{fontSize:13,color:"#475569",marginLeft:4}}>원</span></p>
+                <div style={{height:4,background:"#0f172a",borderRadius:999,marginTop:6,overflow:"hidden"}}>
+                  <div style={{height:"100%",borderRadius:999,background:"#0064FF",width:`${Math.min((monthlyLeft/monthlyLimit)*100,100)}%`,transition:".5s"}}/>
+                </div>
+              </div>
+              <div style={{textAlign:"right"}}>
+                <p style={{fontSize:10,color:"#334155"}}>월 한도</p>
+                <p style={{fontSize:13,color:"#334155",fontWeight:700}}>{monthlyLimit.toLocaleString()}원</p>
+              </div>
+            </div>
+
+            {/* ③ 금액 선택 */}
+            <div style={{background:"#0a0f1e",border:"1px solid #1e293b",borderRadius:20,padding:20,marginBottom:14}}>
+              <p style={{fontSize:13,fontWeight:700,color:"#cbd5e1",marginBottom:16}}>환전 금액</p>
+
+              {/* 금액 조절 */}
+              <div style={{display:"flex",alignItems:"center",gap:16,marginBottom:16}}>
+                <button onClick={()=>setTossAmt(a=>Math.max(1000,a-1000))}
+                  style={{width:44,height:44,borderRadius:"50%",background:"#1e293b",color:"#94a3b8",fontSize:22,fontWeight:700,flexShrink:0,border:"1px solid #334155"}}>−</button>
+                <div style={{flex:1,textAlign:"center"}}>
+                  <p style={{fontWeight:900,fontSize:36,color:"#fff",lineHeight:1}}>{tossAmt.toLocaleString()}</p>
+                  <p style={{fontSize:12,color:"#3b82f6",marginTop:4}}>원 (1P = 1원)</p>
+                </div>
+                <button onClick={()=>setTossAmt(a=>Math.min(maxNow||TOSS_DAILY_MAX,a+1000))}
+                  style={{width:44,height:44,borderRadius:"50%",background:"#1e293b",color:"#94a3b8",fontSize:22,fontWeight:700,flexShrink:0,border:"1px solid #334155"}}>+</button>
+              </div>
+
+              {/* 빠른 선택 */}
+              <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:6,marginBottom:16}}>
+                {[1000,3000,5000,10000].map(v=>(
+                  <button key={v} onClick={()=>setTossAmt(Math.min(v,maxNow||v))}
+                    style={{padding:"9px 0",borderRadius:10,border:`1px solid ${tossAmt===v?"#0064FF":"#1e293b"}`,background:tossAmt===v?"#001a66":"#111827",color:tossAmt===v?"#60a5fa":"#475569",fontSize:12,fontWeight:700,transition:".15s"}}>
+                    {(v/1000)}천원
+                  </button>
+                ))}
+              </div>
+
+              {/* 한도 게이지 3줄 */}
+              {[["잔액",pts.balance,pts.balance,"#4ade80"],["일 한도",TOSS_DAILY_MAX,dailyLeft,"#60a5fa"],["월 한도",monthlyLimit,monthlyLeft,"#a78bfa"]].map(([lb,total,left,c])=>(
+                <div key={lb} style={{marginBottom:10}}>
+                  <div style={{display:"flex",justifyContent:"space-between",fontSize:11,marginBottom:3}}>
+                    <span style={{color:"#334155"}}>{lb}</span>
+                    <span style={{color:c,fontWeight:700}}>{left.toLocaleString()}원 남음 / {total.toLocaleString()}원</span>
+                  </div>
+                  <div style={{height:5,background:"#0f172a",borderRadius:999,overflow:"hidden"}}>
+                    <div style={{height:"100%",borderRadius:999,background:c,width:`${total>0?(left/total)*100:0}%`,transition:".4s"}}/>
+                  </div>
+                </div>
+              ))}
+
+              {/* 에러 */}
+              {tossErr && <p style={{color:"#f87171",fontSize:12,background:"#2d0a0a",borderRadius:10,padding:"8px 12px",marginTop:8}}>{tossErr}</p>}
+              {limitReason && !tossErr && <p style={{color:"#fbbf24",fontSize:12,background:"#451a03",borderRadius:10,padding:"8px 12px",marginTop:8}}>⚠️ {limitReason}</p>}
+            </div>
+
+            {/* ④ 메인 토스 버튼 */}
+            <button onClick={doToss} disabled={!canSend}
+              style={{width:"100%",padding:"18px 0",borderRadius:18,background:canSend?"#0064FF":"#1e293b",color:canSend?"#fff":"#334155",fontWeight:900,fontSize:18,display:"flex",alignItems:"center",justifyContent:"center",gap:12,marginBottom:10,transition:".2s",boxShadow:canSend?"0 8px 32px rgba(0,100,255,.45)":"none",border:"none"}}>
+              {tossSending
+                ? <><div className="spinner" style={{width:22,height:22,borderWidth:2.5,borderColor:"rgba(255,255,255,.3)",borderTopColor:"#fff"}}/><span>송금 처리 중…</span></>
+                : <><span style={{fontSize:24}}>💙</span><span>토스머니로 즉시 받기</span><span style={{fontSize:14,opacity:.8,fontWeight:700}}>{tossAmt.toLocaleString()}원</span></>
+              }
+            </button>
+
+            {/* 보안 안내 */}
+            <div style={{background:"#0a0f1e",borderRadius:14,padding:"12px 16px",marginBottom:16,display:"grid",gridTemplateColumns:"1fr 1fr",gap:8}}>
+              {[["🔒 1회 최소","1,000원"],["📅 1일 최대","20,000원"],["📆 월 한도",`${monthlyLimit.toLocaleString()}원`],["⚡ 처리 속도","즉시"]].map(([lb,v])=>(
+                <div key={lb} style={{textAlign:"center"}}>
+                  <p style={{fontSize:11,color:"#334155"}}>{lb}</p>
+                  <p style={{fontSize:13,fontWeight:700,color:"#64748b",marginTop:2}}>{v}</p>
+                </div>
+              ))}
+            </div>
+
+            {/* ⑤ 내 송금 내역 */}
+            <div style={{background:"#0a0f1e",border:"1px solid #1e293b",borderRadius:20,padding:20}}>
+              <p style={{fontSize:13,fontWeight:700,color:"#cbd5e1",marginBottom:14}}>📋 내 토스 송금 내역</p>
+              {myTxns.length===0
+                ? <p style={{color:"#334155",fontSize:12,textAlign:"center",padding:"12px 0"}}>아직 송금 내역이 없어요</p>
+                : myTxns.map(t=>(
+                  <div key={t.id} style={{display:"flex",alignItems:"center",gap:12,padding:"10px 0",borderBottom:"1px solid #0f172a"}}>
+                    <div style={{width:38,height:38,borderRadius:12,background:t.status==="DONE"?"#001a66":t.status==="PENDING"?"#451a03":"#2d0a0a",display:"flex",alignItems:"center",justifyContent:"center",fontSize:18,flexShrink:0}}>
+                      {t.status==="DONE"?"💙":t.status==="PENDING"?"⏳":"❌"}
+                    </div>
+                    <div style={{flex:1}}>
+                      <p style={{fontSize:13,fontWeight:700,color:"#e2e8f0"}}>{t.amount.toLocaleString()}원 토스 송금</p>
+                      <p style={{fontSize:10,color:"#334155",fontFamily:"monospace",marginTop:1}}>{t.id}</p>
+                      <p style={{fontSize:11,color:"#475569",marginTop:2}}>{t.createdAt}</p>
+                    </div>
+                    <span style={{fontSize:11,fontWeight:700,padding:"4px 10px",borderRadius:999,background:t.status==="DONE"?"#001a66":t.status==="PENDING"?"#451a03":"#2d0a0a",color:t.status==="DONE"?"#60a5fa":t.status==="PENDING"?"#fbbf24":"#f87171",border:`1px solid ${t.status==="DONE"?"#0040cc":t.status==="PENDING"?"#78350f":"#7f1d1d"}`}}>
+                      {t.status==="DONE"?"완료":t.status==="PENDING"?"처리중":"실패"}
+                    </span>
+                  </div>
+                ))
+              }
+            </div>
+          </div>
+        );
+      })()}
+      {tab==="market"&&(
+        <div style={{padding:"0 20px"}}>
+          <p style={{color:"#9ca3af",fontSize:13,marginBottom:12}}>사용 가능 <span style={{color:"#4ade80",fontWeight:900}}>{fw(u.wallet.unlocked)}</span></p>
+          {COUPONS.map(c=>{
+            const ok=u.wallet.unlocked>=c.price;
+            return(
+              <div key={c.id} onClick={()=>ok&&setBuying(c)}
+                style={{marginBottom:12,background:"#111827",border:`1px solid ${ok?"#1e3a5f":"#1f2937"}`,borderRadius:20,padding:16,cursor:ok?"pointer":"default",transition:".15s",position:"relative",overflow:"hidden"}}>
+                {/* 배지 */}
+                <div style={{position:"absolute",top:12,right:12,background:c.bg,color:c.c,fontSize:10,fontWeight:800,padding:"3px 8px",borderRadius:999,border:`1px solid ${c.c}44`}}>{c.badge}</div>
+                {/* 상단: 아이콘 + 정보 */}
+                <div style={{display:"flex",alignItems:"center",gap:14,marginBottom:10}}>
+                  <div style={{width:54,height:54,borderRadius:16,background:c.bg,display:"flex",alignItems:"center",justifyContent:"center",fontSize:26,flexShrink:0,boxShadow:`0 0 16px ${c.c}22`}}>{c.emoji}</div>
+                  <div style={{flex:1,paddingRight:60}}>
+                    <p style={{fontSize:10,fontWeight:700,color:"#475569",letterSpacing:.5,marginBottom:3}}>{c.brand}</p>
+                    <p style={{fontWeight:800,fontSize:14,color:"#f1f5f9",lineHeight:1.3}}>{c.name}</p>
+                    <p style={{fontSize:11,color:c.c,marginTop:4,opacity:.85}}>🏷 {c.tag}</p>
+                  </div>
+                </div>
+                {/* 안내 문구 */}
+                <div style={{background:"#0a0f1e",borderRadius:10,padding:"7px 12px",marginBottom:10,display:"flex",alignItems:"center",gap:7}}>
+                  <span style={{fontSize:13}}>📍</span>
+                  <p style={{fontSize:11,color:"#475569",lineHeight:1.5}}>이 쿠폰은 <span style={{color:"#94a3b8",fontWeight:600}}>전국 매장</span>에서 <span style={{color:"#94a3b8",fontWeight:600}}>바코드로 즉시 사용</span> 가능합니다</p>
+                </div>
+                {/* 하단: 가격 + 버튼 */}
+                <div style={{display:"flex",alignItems:"center",justifyContent:"space-between"}}>
+                  <p style={{fontWeight:900,fontSize:18,color:"#f1f5f9"}}>{fw(c.price)}</p>
+                  <button disabled={!ok} onClick={e=>{e.stopPropagation();ok&&setBuying(c);}}
+                    style={{padding:"9px 18px",borderRadius:12,background:ok?c.bg:"#1f2937",color:ok?c.c:"#4b5563",fontWeight:800,fontSize:13,border:`1px solid ${ok?c.c+"55":"#374151"}`,transition:".15s"}}>
+                    {ok?"🛒 구매하기":"잔액 부족"}
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* 쿠폰함 */}
+      {tab==="wallet"&&(
+        <div style={{padding:"0 20px"}}>
+          {!(u.coupons?.length)?(
+            <div style={{textAlign:"center",paddingTop:60}}>
+              <p style={{fontSize:48,marginBottom:12}}>🎫</p>
+              <p style={{color:"#6b7280"}}>쿠폰이 없어요</p>
+              <button className="btn-primary" style={{width:"auto",padding:"10px 24px",marginTop:16}} onClick={()=>setTab("market")}>마켓 가기 →</button>
+            </div>
+          ):(
+            <div>
+              <p style={{color:"#9ca3af",fontSize:13,marginBottom:12}}>미사용 <span style={{color:"#22d3ee",fontWeight:700}}>{unused}개</span></p>
+              {u.coupons.map(t=>(
+                <div key={t.id} className="card" style={{marginBottom:10,display:"flex",alignItems:"center",gap:12,opacity:t.used?.5:1,borderColor:t.used?"#1f2937":"#1e3a5f"}}>
+                  <div style={{width:48,height:48,borderRadius:14,background:t.bg,display:"flex",alignItems:"center",justifyContent:"center",fontSize:22,flexShrink:0}}>{t.emoji}</div>
+                  <div style={{flex:1,minWidth:0}}>
+                    <p style={{fontWeight:700,fontSize:13,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{t.name}</p>
+                    <p style={{color:"#6b7280",fontSize:11,fontFamily:"monospace"}}>{t.serial}</p>
+                    <p style={{color:"#4b5563",fontSize:11}}>~{t.expiry}</p>
+                  </div>
+                  {t.used?<span style={{fontSize:11,background:"#1f2937",color:"#6b7280",padding:"4px 8px",borderRadius:999,whiteSpace:"nowrap"}}>사용완료</span>
+                        :<span style={{fontSize:11,background:"#052e16",color:"#4ade80",border:"1px solid #14532d",padding:"4px 8px",borderRadius:999,whiteSpace:"nowrap"}}>미사용</span>}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* 기록 */}
+      {tab==="history"&&(
+        <div style={{padding:"0 20px"}}>
+          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10,marginBottom:16}}>
+            {[["총 적립",fw(u.wallet.total+(u.coupons||[]).reduce((a,c)=>a+c.price,0)),"#4ade80"],["사용가능",fw(u.wallet.unlocked),"#22d3ee"],["총 집중",ft(u.detoxSecs||0),"#a78bfa"],["쿠폰 구매",fw((u.coupons||[]).reduce((a,c)=>a+c.price,0)),"#f9a8d4"]].map(([lb,v,c])=>(
+              <div key={lb} className="card" style={{textAlign:"center"}}>
+                <p style={{color:"#6b7280",fontSize:11,marginBottom:4}}>{lb}</p>
+                <p style={{fontWeight:900,fontSize:15,color:c}}>{v}</p>
+              </div>
+            ))}
+          </div>
+          <div className="card">
+            <p style={{fontSize:12,fontWeight:700,color:"#d1d5db",marginBottom:12}}>⏱️ 세션 기록</p>
+            {u.sessionHistory?.length?u.sessionHistory.map((s,i)=>(
+              <div key={i} style={{padding:"10px 0",borderBottom:"1px solid #1f2937",display:"flex",justifyContent:"space-between",alignItems:"flex-start"}}>
+                <div><p style={{fontSize:13,fontWeight:600}}>{ft(s.secs)} 집중</p><p style={{color:"#6b7280",fontSize:11}}>{s.date}</p></div>
+                <div style={{textAlign:"right"}}>
+                  <p style={{fontWeight:900,color:"#4ade80",fontSize:13}}>+{fw(s.earned)}</p>
+                  {s.bonus>0&&<p style={{color:"#fbbf24",fontSize:11}}>보너스 {fw(s.bonus)}</p>}
+                </div>
+              </div>
+            )):<p style={{color:"#4b5563",fontSize:13,textAlign:"center",padding:"16px 0"}}>세션 기록 없음</p>}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ══════════════════════════════════════
+//  PARENT DASHBOARD
+// ══════════════════════════════════════
+function ParentApp({userId,onLogout}){
+  const[,tick]=useState(0);const rf=()=>tick(n=>n+1);
+  const[tab,setTab]=useState("overview");
+  const[showSub,setShowSub]=useState(false);
+  const u=DB.users[userId];
+  const children=(u.children||[]).map(id=>DB.users[id]).filter(Boolean);
+  const lastSub=u.subscriptions?.slice(-1)[0];
+
+  const[bEnabled,setBE]=useState(u.bonusEnabled??true);
+  const[bMult,setBM]=useState(u.bonusMult??1.5);
+  const[bCap,setBC]=useState(u.bonusCap??30);
+  const[tossLimit,setTossLimit]=useState(u.tossMonthlyLimit??TOSS_MONTHLY_MAX_DEFAULT);
+  const[saved,setSaved]=useState(false);
+
+  const saveBonus=()=>{
+    u.bonusEnabled=bEnabled;u.bonusMult=bMult;u.bonusCap=bCap;
+    u.tossMonthlyLimit=tossLimit;
+    setSaved(true);setTimeout(()=>setSaved(false),2000);rf();
+  };
+
+  if(showSub)return<Subscription userId={userId} onBack={()=>setShowSub(false)} onSuccess={()=>{setShowSub(false);rf();}}/>;
+
+  return(
+    <div style={{minHeight:"100vh",paddingBottom:40}}>
+      <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",padding:"20px 20px 8px"}}>
+        <div><p style={{fontWeight:900,fontSize:18}}><span style={{color:"#a78bfa"}}>Parent</span> Dashboard</p>
+          <p style={{color:"#6b7280",fontSize:12}}>{u.name} · {u.plan?`${PLANS.find(p=>p.id===u.plan)?.name} 구독중`:"미구독"}</p></div>
+        <button onClick={onLogout} style={{background:"#111827",border:"1px solid #1f2937",color:"#6b7280",fontSize:11,padding:"6px 12px",borderRadius:999}}>로그아웃</button>
+      </div>
+
+      {!u.plan&&(
+        <div style={{margin:"0 20px 12px",background:"#2e1065",border:"1px solid #4c1d95",borderRadius:16,padding:16,display:"flex",alignItems:"center",gap:12}}>
+          <span style={{fontSize:24}}>💳</span>
+          <div style={{flex:1}}><p style={{fontWeight:700,color:"#a78bfa",fontSize:13}}>구독 플랜이 없어요</p><p style={{color:"#9ca3af",fontSize:12}}>구독하면 보상 엔진이 활성화돼요</p></div>
+          <button onClick={()=>setShowSub(true)} style={{background:"#7c3aed",color:"#fff",fontSize:12,fontWeight:900,padding:"8px 14px",borderRadius:12}}>구독하기</button>
+        </div>
+      )}
+
+      <div className="tab-bar" style={{marginBottom:12}}>
+        {[["overview","👨‍👩‍👧 자녀"],["engine","⚙️ 엔진"],["finance","💰 정산"],["sub","💳 구독"]].map(([id,lb])=>(
+          <button key={id} onClick={()=>setTab(id)} className={`tab${tab===id?" active-v":""}`}>{lb}</button>
+        ))}
+      </div>
+
+      {/* 자녀 현황 */}
+      {tab==="overview"&&(
+        <div style={{padding:"0 20px"}}>
+          {!children.length?<p style={{color:"#6b7280",textAlign:"center",paddingTop:60}}>연동된 자녀가 없어요</p>
+          :children.map(c=>{
+            const rank=getRank(c.streak||0),rate=calcRate(lastSub?.amount||0,c.goalMins);
+            const pct=Math.min(((c.detoxSecs||0)/((c.goalMins||60)*60))*100,100);
+            const up=c.wallet.total>0?(c.wallet.unlocked/c.wallet.total*100):0;
+            return(
+              <div key={c.id} className="card" style={{marginBottom:14}}>
+                <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:12}}>
+                  <div><p style={{fontWeight:700,fontSize:15}}>{c.name}</p><p style={{fontSize:11,color:rank.c,marginTop:2}}>{rank.l} · 🔥{c.streak}일</p></div>
+                  <div style={{textAlign:"right"}}><p style={{fontSize:11,color:"#6b7280"}}>사용가능</p><p style={{fontWeight:900,color:"#4ade80"}}>{fw(c.wallet.unlocked)}</p></div>
+                </div>
+                <div style={{marginBottom:8}}>
+                  <div style={{display:"flex",justifyContent:"space-between",fontSize:11,marginBottom:4}}><span style={{color:"#9ca3af"}}>오늘 목표 {c.goalMins}분</span><span style={{color:"#22d3ee",fontWeight:700}}>{pct.toFixed(0)}%</span></div>
+                  <div className="progress-track" style={{height:6}}><div style={{height:"100%",borderRadius:999,background:"#06b6d4",width:`${pct}%`}}/></div>
+                </div>
+                <div style={{marginBottom:12}}>
+                  <div style={{display:"flex",justifyContent:"space-between",fontSize:11,marginBottom:4}}><span style={{color:"#9ca3af"}}>포인트 해제</span><span style={{color:"#4ade80",fontWeight:700}}>{up.toFixed(1)}%</span></div>
+                  <div className="progress-track" style={{height:6}}><div style={{height:"100%",borderRadius:999,background:"#22c55e",width:`${up}%`}}/></div>
+                </div>
+                <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:6,fontSize:11,textAlign:"center"}}>
+                  {[["분당단가",fw(rate),"#22d3ee"],["사용가능",fw(c.wallet.unlocked),"#4ade80"],["세션수",`${c.sessionHistory?.length||0}회`,"#a78bfa"]].map(([lb,v,col])=>(
+                    <div key={lb} style={{background:"#1f2937",borderRadius:10,padding:8}}><p style={{color:"#6b7280",marginBottom:2}}>{lb}</p><p style={{fontWeight:900,color:col}}>{v}</p></div>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* 보상 엔진 설정 */}
+      {tab==="engine"&&(
+        <div style={{padding:"0 20px"}}>
+          <div className="card" style={{marginBottom:14}}>
+            <p style={{fontSize:12,fontWeight:700,color:"#a78bfa",marginBottom:12}}>🔧 보상 엔진 공식</p>
+            {[["Monthly Budget",`${fw((lastSub?.amount||0)*0.9)}`],["Daily Budget",`${fw((lastSub?.amount||0)*0.9/30)}`],["Per-Min Rate",`${fw(calcRate(lastSub?.amount||0,children[0]?.goalMins||60))}`]].map(([lb,v])=>(
+              <div key={lb} style={{display:"flex",justifyContent:"space-between",background:"#1f2937",borderRadius:10,padding:"8px 12px",marginBottom:6,fontSize:12,fontFamily:"monospace"}}>
+                <span style={{color:"#a78bfa"}}>{lb}</span><span style={{color:"#fff"}}>{v}</span>
+              </div>
+            ))}
+          </div>
+          {children.map(c=>(
+            <div key={c.id} className="card" style={{marginBottom:14}}>
+              <p style={{fontWeight:700,fontSize:13,marginBottom:12}}>{c.name}의 목표 시간</p>
+              <div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:20,marginBottom:8}}>
+                <button onClick={()=>{c.goalMins=Math.max(10,c.goalMins-10);rf();}} style={{width:40,height:40,borderRadius:"50%",background:"#1f2937",color:"#fff",fontSize:20,fontWeight:700}}>−</button>
+                <div style={{textAlign:"center"}}><span style={{fontSize:40,fontWeight:900,color:"#22d3ee"}}>{c.goalMins}</span><p style={{color:"#6b7280",fontSize:12}}>분/일</p></div>
+                <button onClick={()=>{c.goalMins=Math.min(480,c.goalMins+10);rf();}} style={{width:40,height:40,borderRadius:"50%",background:"#1f2937",color:"#fff",fontSize:20,fontWeight:700}}>+</button>
+              </div>
+              <p style={{textAlign:"center",fontSize:12,color:"#6b7280"}}>분당 단가: <span style={{color:"#22d3ee",fontWeight:700}}>{fw(calcRate(lastSub?.amount||0,c.goalMins))}</span></p>
+            </div>
+          ))}
+          <div className="card" style={{marginBottom:14}}>
+            <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:bEnabled?16:0}}>
+              <div><p style={{fontWeight:700,fontSize:14}}>🔥 초과 달성 보너스</p><p style={{color:"#6b7280",fontSize:12,marginTop:2}}>목표 초과 시 추가 지급</p></div>
+              <div onClick={()=>setBE(b=>!b)} style={{width:48,height:26,borderRadius:13,background:bEnabled?"#f59e0b":"#374151",cursor:"pointer",position:"relative",transition:".2s"}}>
+                <div style={{position:"absolute",top:3,width:20,height:20,borderRadius:"50%",background:"#fff",transition:".2s",left:bEnabled?24:4}}/>
+              </div>
+            </div>
+            {bEnabled&&(
+              <>
+                <p style={{fontSize:12,color:"#9ca3af",marginBottom:8}}>배율</p>
+                <div style={{display:"flex",gap:6,marginBottom:14}}>
+                  {[1.2,1.5,2.0,3.0].map(m=>(
+                    <button key={m} onClick={()=>setBM(m)} style={{flex:1,padding:"8px 0",borderRadius:10,border:`1px solid ${bMult===m?"#f59e0b":"#374151"}`,background:bMult===m?"#451a03":"#111827",color:bMult===m?"#fbbf24":"#6b7280",fontSize:12,fontWeight:700}}>×{m}</button>
+                  ))}
+                </div>
+                <p style={{fontSize:12,color:"#9ca3af",marginBottom:8}}>최대 보너스</p>
+                <div style={{display:"flex",gap:6,marginBottom:14}}>
+                  {[15,30,60,120].map(m=>(
+                    <button key={m} onClick={()=>setBC(m)} style={{flex:1,padding:"8px 0",borderRadius:10,border:`1px solid ${bCap===m?"#f59e0b":"#374151"}`,background:bCap===m?"#451a03":"#111827",color:bCap===m?"#fbbf24":"#6b7280",fontSize:12,fontWeight:700}}>{m}분</button>
+                  ))}
+                </div>
+              </>
+            )}
+            <button onClick={saveBonus} style={{width:"100%",padding:13,borderRadius:12,background:saved?"#15803d":"#7c3aed",color:"#fff",fontWeight:900,fontSize:14,transition:".3s"}}>
+              {saved?"✅ 저장됐어요!":"설정 저장 & 자녀에 적용"}
+            </button>
+          </div>
+
+          {/* 토스 월 한도 설정 */}
+          <div style={{background:"#080d1a",border:"1px solid #1e293b",borderRadius:20,padding:20,marginBottom:14}}>
+            <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:16}}>
+              <div style={{width:36,height:36,borderRadius:10,background:"#001a66",display:"flex",alignItems:"center",justifyContent:"center",fontSize:18}}>💙</div>
+              <div><p style={{fontWeight:700,fontSize:14,color:"#f1f5f9"}}>토스 송금 월 한도</p><p style={{fontSize:12,color:"#475569",marginTop:2}}>자녀의 월 최대 환전 금액을 설정해요</p></div>
+            </div>
+            <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:8,marginBottom:14}}>
+              {[20000,30000,50000,70000,100000,0].map(v=>(
+                <button key={v} onClick={()=>setTossLimit(v||999999)}
+                  style={{padding:"10px 0",borderRadius:10,border:`1px solid ${tossLimit===(v||999999)?"#0064FF":"#1e293b"}`,background:tossLimit===(v||999999)?"#001a66":"#0a0f1e",color:tossLimit===(v||999999)?"#60a5fa":"#475569",fontSize:12,fontWeight:700}}>
+                  {v===0?"무제한":v>=10000?`${v/10000}만원`:`${v.toLocaleString()}원`}
+                </button>
+              ))}
+            </div>
+            <div style={{background:"#0a0f1e",borderRadius:10,padding:"10px 14px",fontSize:12}}>
+              <div style={{display:"flex",justifyContent:"space-between"}}>
+                <span style={{color:"#475569"}}>현재 설정</span>
+                <span style={{color:"#60a5fa",fontWeight:700}}>{tossLimit>=999999?"무제한":tossLimit.toLocaleString()+"원/월"}</span>
+              </div>
+              <div style={{display:"flex",justifyContent:"space-between",marginTop:6}}>
+                <span style={{color:"#475569"}}>1일 최대 (고정)</span>
+                <span style={{color:"#64748b",fontWeight:700}}>20,000원</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 정산 */}
+      {tab==="finance"&&(
+        <div style={{padding:"0 20px"}}>
+          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10,marginBottom:14}}>
+            <div style={{background:"#2e1065",border:"1px solid #4c1d95",borderRadius:16,padding:16,textAlign:"center"}}>
+              <p style={{fontSize:11,color:"#9ca3af",marginBottom:4}}>플랫폼 수수료(10%)</p>
+              <p style={{fontWeight:900,color:"#a78bfa",fontSize:18}}>{fw(DB.adminFee)}</p>
+            </div>
+            <div style={{background:"#083344",border:"1px solid #164e63",borderRadius:16,padding:16,textAlign:"center"}}>
+              <p style={{fontSize:11,color:"#9ca3af",marginBottom:4}}>자녀 지갑 합산</p>
+              <p style={{fontWeight:900,color:"#22d3ee",fontSize:18}}>{fw(children.reduce((a,c)=>a+c.wallet.total,0))}</p>
+            </div>
+          </div>
+          <div className="card">
+            <p style={{fontSize:12,fontWeight:700,color:"#d1d5db",marginBottom:12}}>📋 결제 내역</p>
+            {u.subscriptions?.length?u.subscriptions.map((s,i)=>(
+              <div key={i} style={{display:"flex",justifyContent:"space-between",alignItems:"center",padding:"10px 0",borderBottom:"1px solid #1f2937"}}>
+                <div><p style={{fontSize:13}}>{s.plan} 플랜</p><p style={{color:"#6b7280",fontSize:11}}>{s.date}</p></div>
+                <div style={{textAlign:"right"}}><p style={{fontWeight:700}}>{fw(s.amount)}</p><p style={{color:"#4b5563",fontSize:11}}>수수료 {fw(s.amount*0.1)}</p></div>
+              </div>
+            )):<p style={{color:"#4b5563",fontSize:13,textAlign:"center",padding:"16px 0"}}>결제 내역 없음</p>}
+          </div>
+        </div>
+      )}
+
+      {/* 구독 */}
+      {tab==="sub"&&(
+        <div style={{padding:"0 20px"}}>
+          {u.plan?(
+            <div style={{background:"linear-gradient(135deg,#2e1065,#0f172a)",border:"1px solid #4c1d95",borderRadius:20,padding:20,marginBottom:14}}>
+              <span className="tag-violet" style={{display:"inline-block",marginBottom:8}}>현재 구독</span>
+              <p style={{fontWeight:900,fontSize:20,marginTop:4}}>{PLANS.find(p=>p.id===u.plan)?.name} 플랜</p>
+              <p style={{fontWeight:900,fontSize:28,marginTop:4}}>{PLANS.find(p=>p.id===u.plan)?.price.toLocaleString()}<span style={{fontSize:14,color:"#9ca3af"}}>원/월</span></p>
+              <button className="btn-secondary" style={{marginTop:16}} onClick={()=>setShowSub(true)}>플랜 변경</button>
+            </div>
+          ):(
+            <button className="btn-violet" onClick={()=>setShowSub(true)} style={{padding:18,fontSize:18}}>💳 지금 구독하기</button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ══════════════════════════════════════
+//  ROOT
+// ══════════════════════════════════════
+function App(){
+  const[userId,setUserId]=useState(null);
+  const[onboarding,setOnboarding]=useState(false);
+
+  const login=uid=>{
+    const u=DB.users[uid];
+    if(!u.type){setUserId(uid);setOnboarding(true);return;}
+    setUserId(uid);setOnboarding(false);
+  };
+
+  if(!userId)return<Auth onLogin={login}/>;
+  const u=DB.users[userId];
+  if(!u)return<Auth onLogin={login}/>;
+  if(onboarding)return<Onboarding userId={userId} onDone={()=>setOnboarding(false)}/>;
+  if(u.type==="parent")return<ParentApp userId={userId} onLogout={()=>setUserId(null)}/>;
+  return<ChildApp userId={userId} onLogout={()=>setUserId(null)}/>;
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App/>);
+</script>
+</body>
+</html>
